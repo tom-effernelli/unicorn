@@ -5188,8 +5188,11 @@ static void x86_cpu_common_class_init(struct uc_struct *uc, CPUClass *oc, void *
 /*
  * Unicorn: the identity the caller set (UC_CTL_CPU_IDENTITY) in place of the
  * model's: every word of features CPUID answers zero, then each word the
- * caller set, matched by its leaf, subleaf and register. False where a key
- * names no such word.
+ * caller set, matched by its leaf, subleaf and register; and the registers
+ * that say who the processor is, where the caller sets them -- the highest
+ * leaves (0 and 0x80000000's EAX), the vendor (leaf 0's EBX, EDX, ECX), the
+ * family, model and stepping (leaf 1's EAX), the brand (leaves 0x80000002 to
+ * 0x80000004). False where a key names none of these.
  */
 static bool x86_cpu_identity_set(struct uc_struct *uc, X86CPU *cpu)
 {
@@ -5208,8 +5211,26 @@ static bool x86_cpu_identity_set(struct uc_struct *uc, X86CPU *cpu)
         uint32_t named = set->key & 0xff;
         bool found = false;
 
-        if (named >= ARRAY_SIZE(registers)) {
+        if (named >= ARRAY_SIZE(registers) || set->value > UINT32_MAX) {
             return false;
+        }
+        if (subleaf == 0 && leaf == 0) {
+            uint32_t *said[] = {&cpu->env.cpuid_level, &cpu->env.cpuid_vendor1,
+                                &cpu->env.cpuid_vendor3, &cpu->env.cpuid_vendor2};
+            *said[named] = set->value;
+            continue;
+        }
+        if (subleaf == 0 && leaf == 1 && named == 0) {
+            cpu->env.cpuid_version = set->value;
+            continue;
+        }
+        if (subleaf == 0 && leaf == 0x80000000 && named == 0) {
+            cpu->env.cpuid_xlevel = set->value;
+            continue;
+        }
+        if (subleaf == 0 && leaf >= 0x80000002 && leaf <= 0x80000004) {
+            cpu->env.cpuid_model[(leaf - 0x80000002) * 4 + named] = set->value;
+            continue;
         }
         for (w = 0; w < FEATURE_WORDS; w++) {
             FeatureWordInfo *wi = &feature_word_info[w];

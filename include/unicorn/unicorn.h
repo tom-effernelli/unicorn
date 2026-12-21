@@ -668,8 +668,12 @@ typedef enum uc_control_type {
     // except for uc_open and UC_CTL_CPU_MODEL; initialization fails with
     // UC_ERR_ARG on a key the architecture does not know.
     //   x86:   @key = leaf << 32 | subleaf << 8 | register, register 0 to 3
-    //          for EAX, EBX, ECX, EDX: a word of features CPUID answers.
-    //          Features the translator does not implement are left out.
+    //          for EAX, EBX, ECX, EDX: a word of features CPUID answers --
+    //          features the translator does not implement left out --, or
+    //          one saying who the processor is, which keeps the model's
+    //          where not set: the highest leaves (0's and 0x80000000's
+    //          EAX), the vendor (leaf 0's EBX, EDX, ECX), the family, model
+    //          and stepping (leaf 1's EAX), the brand (0x80000002 to 4).
     //   arm64: @key = op0 << 14 | op1 << 11 | CRn << 7 | CRm << 3 | op2, the
     //          system register's encoding: MIDR_EL1, CTR_EL0 and the
     //          ID_AA64* registers.
