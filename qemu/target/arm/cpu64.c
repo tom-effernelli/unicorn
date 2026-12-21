@@ -366,40 +366,67 @@ static const ARMCPUInfo aarch64_cpus[] = {
 
 /*
  * Unicorn: the identity the caller set (UC_CTL_CPU_IDENTITY) in place of the
- * model's: MIDR_EL1, CTR_EL0, DCZID_EL0's block size and every ID_AA64*
- * register this cpu has zero, then each the caller set, by its system
- * register's encoding. False where a key names none of them, or a value is
- * wider than its register (DCZID_EL0: its BS field alone, DZP being the
- * processor's state).
+ * model's -- as QEMU's fork sets it: each register by its system register's
+ * encoding; once one is given, every register of features (ID_*, MVFR*) not
+ * given is zero, and those saying what the processor is (MIDR_EL1, CTR_EL0,
+ * DCZID_EL0's block size) keep the model's. False where a key names none of
+ * them, or a value is wider than its register.
  */
 #define UC_SYSREG(op0, op1, crn, crm, op2) \
     ((op0) << 14 | (op1) << 11 | (crn) << 7 | (crm) << 3 | (op2))
 
 static bool aarch64_cpu_identity_set(struct uc_struct *uc, ARMCPU *cpu)
 {
-    uint32_t *narrow[] = {&cpu->midr, &cpu->ctr};
-    const uint64_t narrow_keys[] = {UC_SYSREG(3, 0, 0, 0, 0), UC_SYSREG(3, 3, 0, 0, 1)};
-    uint64_t *wide[] = {
-        &cpu->isar.id_aa64pfr0,  &cpu->isar.id_aa64pfr1,  &cpu->isar.id_aa64zfr0,
-        &cpu->isar.id_aa64smfr0, &cpu->isar.id_aa64dfr0,  &cpu->isar.id_aa64dfr1,
-        &cpu->isar.id_aa64isar0, &cpu->isar.id_aa64isar1, &cpu->isar.id_aa64mmfr0,
-        &cpu->isar.id_aa64mmfr1, &cpu->isar.id_aa64mmfr2,
-    };
-    const uint64_t wide_keys[] = {
-        UC_SYSREG(3, 0, 0, 4, 0), UC_SYSREG(3, 0, 0, 4, 1), UC_SYSREG(3, 0, 0, 4, 4),
-        UC_SYSREG(3, 0, 0, 4, 5), UC_SYSREG(3, 0, 0, 5, 0), UC_SYSREG(3, 0, 0, 5, 1),
-        UC_SYSREG(3, 0, 0, 6, 0), UC_SYSREG(3, 0, 0, 6, 1), UC_SYSREG(3, 0, 0, 7, 0),
-        UC_SYSREG(3, 0, 0, 7, 1), UC_SYSREG(3, 0, 0, 7, 2),
+    struct {
+        uint64_t key;
+        uint32_t *narrow;
+        uint64_t *wide;
+        bool features;
+    } const registers[] = {
+        {UC_SYSREG(3, 0, 0, 0, 0), &cpu->midr, NULL, false},
+        {UC_SYSREG(3, 3, 0, 0, 1), &cpu->ctr, NULL, false},
+        {UC_SYSREG(3, 0, 0, 1, 0), &cpu->id_pfr0, NULL, true},
+        {UC_SYSREG(3, 0, 0, 1, 1), &cpu->id_pfr1, NULL, true},
+        {UC_SYSREG(3, 0, 0, 1, 2), &cpu->isar.id_dfr0, NULL, true},
+        {UC_SYSREG(3, 0, 0, 1, 4), &cpu->isar.id_mmfr0, NULL, true},
+        {UC_SYSREG(3, 0, 0, 1, 5), &cpu->isar.id_mmfr1, NULL, true},
+        {UC_SYSREG(3, 0, 0, 1, 6), &cpu->isar.id_mmfr2, NULL, true},
+        {UC_SYSREG(3, 0, 0, 1, 7), &cpu->isar.id_mmfr3, NULL, true},
+        {UC_SYSREG(3, 0, 0, 2, 0), &cpu->isar.id_isar0, NULL, true},
+        {UC_SYSREG(3, 0, 0, 2, 1), &cpu->isar.id_isar1, NULL, true},
+        {UC_SYSREG(3, 0, 0, 2, 2), &cpu->isar.id_isar2, NULL, true},
+        {UC_SYSREG(3, 0, 0, 2, 3), &cpu->isar.id_isar3, NULL, true},
+        {UC_SYSREG(3, 0, 0, 2, 4), &cpu->isar.id_isar4, NULL, true},
+        {UC_SYSREG(3, 0, 0, 2, 5), &cpu->isar.id_isar5, NULL, true},
+        {UC_SYSREG(3, 0, 0, 2, 6), &cpu->isar.id_mmfr4, NULL, true},
+        {UC_SYSREG(3, 0, 0, 2, 7), &cpu->isar.id_isar6, NULL, true},
+        {UC_SYSREG(3, 0, 0, 3, 0), &cpu->isar.mvfr0, NULL, true},
+        {UC_SYSREG(3, 0, 0, 3, 1), &cpu->isar.mvfr1, NULL, true},
+        {UC_SYSREG(3, 0, 0, 3, 2), &cpu->isar.mvfr2, NULL, true},
+        {UC_SYSREG(3, 0, 0, 4, 0), NULL, &cpu->isar.id_aa64pfr0, true},
+        {UC_SYSREG(3, 0, 0, 4, 1), NULL, &cpu->isar.id_aa64pfr1, true},
+        {UC_SYSREG(3, 0, 0, 4, 4), NULL, &cpu->isar.id_aa64zfr0, true},
+        {UC_SYSREG(3, 0, 0, 4, 5), NULL, &cpu->isar.id_aa64smfr0, true},
+        {UC_SYSREG(3, 0, 0, 5, 0), NULL, &cpu->isar.id_aa64dfr0, true},
+        {UC_SYSREG(3, 0, 0, 5, 1), NULL, &cpu->isar.id_aa64dfr1, true},
+        {UC_SYSREG(3, 0, 0, 6, 0), NULL, &cpu->isar.id_aa64isar0, true},
+        {UC_SYSREG(3, 0, 0, 6, 1), NULL, &cpu->isar.id_aa64isar1, true},
+        {UC_SYSREG(3, 0, 0, 7, 0), NULL, &cpu->isar.id_aa64mmfr0, true},
+        {UC_SYSREG(3, 0, 0, 7, 1), NULL, &cpu->isar.id_aa64mmfr1, true},
+        {UC_SYSREG(3, 0, 0, 7, 2), NULL, &cpu->isar.id_aa64mmfr2, true},
     };
     guint i;
     size_t r;
 
-    for (r = 0; r < ARRAY_SIZE(narrow); r++) {
-        *narrow[r] = 0;
-    }
-    cpu->dcz_blocksize = 0;
-    for (r = 0; r < ARRAY_SIZE(wide); r++) {
-        *wide[r] = 0;
+    for (r = 0; r < ARRAY_SIZE(registers); r++) {
+        if (!registers[r].features) {
+            continue;
+        }
+        if (registers[r].narrow) {
+            *registers[r].narrow = 0;
+        } else {
+            *registers[r].wide = 0;
+        }
     }
     for (i = 0; i < uc->cpu_identity->len; i++) {
         uc_cpu_identity *set = &g_array_index(uc->cpu_identity, uc_cpu_identity, i);
@@ -412,20 +439,19 @@ static bool aarch64_cpu_identity_set(struct uc_struct *uc, ARMCPU *cpu)
             cpu->dcz_blocksize = set->value;
             continue;
         }
-        for (r = 0; r < ARRAY_SIZE(narrow); r++) {
-            if (narrow_keys[r] == set->key) {
+        for (r = 0; r < ARRAY_SIZE(registers); r++) {
+            if (registers[r].key != set->key) {
+                continue;
+            }
+            if (registers[r].narrow) {
                 if (set->value > UINT32_MAX) {
                     return false;
                 }
-                *narrow[r] = set->value;
-                found = true;
+                *registers[r].narrow = set->value;
+            } else {
+                *registers[r].wide = set->value;
             }
-        }
-        for (r = 0; r < ARRAY_SIZE(wide); r++) {
-            if (wide_keys[r] == set->key) {
-                *wide[r] = set->value;
-                found = true;
-            }
+            found = true;
         }
         if (!found) {
             return false;

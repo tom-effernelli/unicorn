@@ -662,21 +662,23 @@ typedef enum uc_control_type {
     UC_CTL_UC_PREALLOC,
     // Set one of the identity registers of the processor, which replaces the
     // cpu model's: what the processor says it has, and so what the
-    // translator accepts. Once one is set, every identity register the
-    // architecture knows of and the caller does not set is zero. Like
+    // translator accepts -- as QEMU's fork sets it ("identity-<key>"). Once
+    // one is set, every register of features the caller does not set is
+    // zero; those saying what the processor is keep the model's. Like
     // UC_CTL_CPU_MODEL, it can only be set before any Unicorn API is called
     // except for uc_open and UC_CTL_CPU_MODEL; initialization fails with
     // UC_ERR_ARG on a key the architecture does not know.
     //   x86:   @key = leaf << 32 | subleaf << 8 | register, register 0 to 3
     //          for EAX, EBX, ECX, EDX: a word of features CPUID answers --
     //          features the translator does not implement left out --, or
-    //          one saying who the processor is, which keeps the model's
-    //          where not set: the highest leaves (0's and 0x80000000's
-    //          EAX), the vendor (leaf 0's EBX, EDX, ECX), the family, model
-    //          and stepping (leaf 1's EAX), the brand (0x80000002 to 4).
+    //          one saying what the processor is: the highest leaves (0's and
+    //          0x80000000's EAX), the vendor (leaf 0's EBX, EDX, ECX), the
+    //          family, model and stepping (leaf 1's EAX), the brand
+    //          (0x80000002 to 0x80000004).
     //   arm64: @key = op0 << 14 | op1 << 11 | CRn << 7 | CRm << 3 | op2, the
-    //          system register's encoding: MIDR_EL1, CTR_EL0, DCZID_EL0 (its
-    //          block size) and the ID_AA64* registers.
+    //          system register's encoding: the registers of features ID_*
+    //          and MVFR*, and those saying what the processor is: MIDR_EL1,
+    //          CTR_EL0, DCZID_EL0 (its block size).
     // Write: @args = (uint64_t key, uint64_t value)
     UC_CTL_CPU_IDENTITY,
 } uc_control_type;

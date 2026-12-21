@@ -1398,8 +1398,9 @@ class Uc(RegStateManager):
 
     def ctl_set_cpu_identity(self, key: int, value: int) -> None:
         """Set one of the processor's identity registers, in place of the cpu
-        model's (`UC_CTL_CPU_IDENTITY`): once one is set, every identity
-        register not set is zero.
+        model's (`UC_CTL_CPU_IDENTITY`), as QEMU's fork sets it
+        (`identity-<key>`): once one is set, every register of features not
+        set is zero; those saying what the processor is keep the model's.
 
         Args:
             key: x86: `leaf << 32 | subleaf << 8 | register`, the register 0 to 3
