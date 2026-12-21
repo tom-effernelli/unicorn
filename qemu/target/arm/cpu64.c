@@ -364,6 +364,66 @@ static const ARMCPUInfo aarch64_cpus[] = {
     { .name = "max",                .initfn = aarch64_max_initfn },
 };
 
+/*
+ * Unicorn: the identity the caller set (UC_CTL_CPU_IDENTITY) in place of the
+ * model's: MIDR_EL1, CTR_EL0 and every ID_AA64* register this cpu has zero,
+ * then each the caller set, by its system register's encoding. False where a
+ * key names none of them, or a value is wider than its register.
+ */
+#define UC_SYSREG(op0, op1, crn, crm, op2) \
+    ((op0) << 14 | (op1) << 11 | (crn) << 7 | (crm) << 3 | (op2))
+
+static bool aarch64_cpu_identity_set(struct uc_struct *uc, ARMCPU *cpu)
+{
+    uint32_t *narrow[] = {&cpu->midr, &cpu->ctr};
+    const uint64_t narrow_keys[] = {UC_SYSREG(3, 0, 0, 0, 0), UC_SYSREG(3, 3, 0, 0, 1)};
+    uint64_t *wide[] = {
+        &cpu->isar.id_aa64pfr0,  &cpu->isar.id_aa64pfr1,  &cpu->isar.id_aa64zfr0,
+        &cpu->isar.id_aa64smfr0, &cpu->isar.id_aa64dfr0,  &cpu->isar.id_aa64dfr1,
+        &cpu->isar.id_aa64isar0, &cpu->isar.id_aa64isar1, &cpu->isar.id_aa64mmfr0,
+        &cpu->isar.id_aa64mmfr1, &cpu->isar.id_aa64mmfr2,
+    };
+    const uint64_t wide_keys[] = {
+        UC_SYSREG(3, 0, 0, 4, 0), UC_SYSREG(3, 0, 0, 4, 1), UC_SYSREG(3, 0, 0, 4, 4),
+        UC_SYSREG(3, 0, 0, 4, 5), UC_SYSREG(3, 0, 0, 5, 0), UC_SYSREG(3, 0, 0, 5, 1),
+        UC_SYSREG(3, 0, 0, 6, 0), UC_SYSREG(3, 0, 0, 6, 1), UC_SYSREG(3, 0, 0, 7, 0),
+        UC_SYSREG(3, 0, 0, 7, 1), UC_SYSREG(3, 0, 0, 7, 2),
+    };
+    guint i;
+    size_t r;
+
+    for (r = 0; r < ARRAY_SIZE(narrow); r++) {
+        *narrow[r] = 0;
+    }
+    for (r = 0; r < ARRAY_SIZE(wide); r++) {
+        *wide[r] = 0;
+    }
+    for (i = 0; i < uc->cpu_identity->len; i++) {
+        uc_cpu_identity *set = &g_array_index(uc->cpu_identity, uc_cpu_identity, i);
+        bool found = false;
+
+        for (r = 0; r < ARRAY_SIZE(narrow); r++) {
+            if (narrow_keys[r] == set->key) {
+                if (set->value > UINT32_MAX) {
+                    return false;
+                }
+                *narrow[r] = set->value;
+                found = true;
+            }
+        }
+        for (r = 0; r < ARRAY_SIZE(wide); r++) {
+            if (wide_keys[r] == set->key) {
+                *wide[r] = set->value;
+                found = true;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+    }
+    return true;
+}
+
 ARMCPU *cpu_aarch64_init(struct uc_struct *uc)
 {
     ARMCPU *cpu;
@@ -405,6 +465,15 @@ ARMCPU *cpu_aarch64_init(struct uc_struct *uc)
 
     if (aarch64_cpus[uc->cpu_model].initfn) {
         aarch64_cpus[uc->cpu_model].initfn(uc, cs);
+    }
+
+    /* Unicorn: the identity the caller set, before the cpu is realized and
+     * its registers defined of it */
+    if (uc->cpu_identity && !aarch64_cpu_identity_set(uc, cpu)) {
+        uc->cpu_identity_refused = true;
+        uc->cpu = NULL;
+        qemu_vfree(cpu);
+        return NULL;
     }
 
     /* postinit ARMCPU */

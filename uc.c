@@ -290,7 +290,7 @@ static uc_err uc_init_engine(uc_engine *uc)
     uc->ctl_exits = g_tree_new_full(uc_exits_cmp, NULL, g_free, NULL);
 
     if (machine_initialize(uc)) {
-        return UC_ERR_RESOURCE;
+        return uc->cpu_identity_refused ? UC_ERR_ARG : UC_ERR_RESOURCE;
     }
 
     // init tlb function
@@ -514,6 +514,9 @@ uc_err uc_close(uc_engine *uc)
     MemoryRegion *mr;
 
     if (!uc->init_done) {
+        if (uc->cpu_identity) {
+            g_array_free(uc->cpu_identity, true);
+        }
         free(uc);
         return UC_ERR_OK;
     }
@@ -580,6 +583,10 @@ uc_err uc_close(uc_engine *uc)
     free(uc->mapped_blocks);
 
     g_tree_destroy(uc->ctl_exits);
+
+    if (uc->cpu_identity) {
+        g_array_free(uc->cpu_identity, true);
+    }
 
     // finally, free uc itself.
     memset(uc, 0, sizeof(*uc));
@@ -3006,6 +3013,23 @@ uc_err uc_ctl(uc_engine *uc, uc_control_type control, ...)
 
             err = UC_ERR_OK;
         }
+        break;
+    }
+
+    case UC_CTL_CPU_IDENTITY: {
+        if (rw != UC_CTL_IO_WRITE || uc->init_done ||
+            (uc->arch != UC_ARCH_X86 && uc->arch != UC_ARCH_ARM64)) {
+            err = UC_ERR_ARG;
+            break;
+        }
+        uc_cpu_identity set;
+        set.key = va_arg(args, uint64_t);
+        set.value = va_arg(args, uint64_t);
+        if (!uc->cpu_identity) {
+            uc->cpu_identity = g_array_new(false, false, sizeof(uc_cpu_identity));
+        }
+        g_array_append_val(uc->cpu_identity, set);
+        err = UC_ERR_OK;
         break;
     }
 

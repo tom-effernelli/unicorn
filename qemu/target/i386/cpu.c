@@ -5185,6 +5185,48 @@ static void x86_cpu_common_class_init(struct uc_struct *uc, CPUClass *oc, void *
     cc->do_unaligned_access = x86_cpu_do_unaligned_access;
 }
 
+/*
+ * Unicorn: the identity the caller set (UC_CTL_CPU_IDENTITY) in place of the
+ * model's: every word of features CPUID answers zero, then each word the
+ * caller set, matched by its leaf, subleaf and register. False where a key
+ * names no such word.
+ */
+static bool x86_cpu_identity_set(struct uc_struct *uc, X86CPU *cpu)
+{
+    static const int registers[] = {R_EAX, R_EBX, R_ECX, R_EDX};
+    FeatureWord w;
+    guint i;
+
+    for (w = 0; w < FEATURE_WORDS; w++) {
+        if (feature_word_info[w].type == CPUID_FEATURE_WORD) {
+            cpu->env.features[w] = 0;
+        }
+    }
+    for (i = 0; i < uc->cpu_identity->len; i++) {
+        uc_cpu_identity *set = &g_array_index(uc->cpu_identity, uc_cpu_identity, i);
+        uint32_t leaf = set->key >> 32, subleaf = (set->key >> 8) & 0xffffff;
+        uint32_t named = set->key & 0xff;
+        bool found = false;
+
+        if (named >= ARRAY_SIZE(registers)) {
+            return false;
+        }
+        for (w = 0; w < FEATURE_WORDS; w++) {
+            FeatureWordInfo *wi = &feature_word_info[w];
+            if (wi->type == CPUID_FEATURE_WORD && wi->cpuid.eax == leaf &&
+                (wi->cpuid.needs_ecx ? wi->cpuid.ecx : 0) == subleaf &&
+                wi->cpuid.reg == registers[named]) {
+                cpu->env.features[w] = set->value;
+                found = true;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+    }
+    return true;
+}
+
 X86CPU *cpu_x86_init(struct uc_struct *uc)
 {
     X86CPU *cpu;
@@ -5252,6 +5294,16 @@ X86CPU *cpu_x86_init(struct uc_struct *uc)
 
     /* init X86CPU */
     x86_cpu_initfn(uc, cs);
+
+    /* Unicorn: the identity the caller set, before the features are expanded
+     * and filtered by what the translator implements */
+    if (uc->cpu_identity && !x86_cpu_identity_set(uc, cpu)) {
+        uc->cpu_identity_refused = true;
+        uc->cpu = NULL;
+        free(xcc->model);
+        qemu_vfree(cpu);
+        return NULL;
+    }
 
     /* realize X86CPU */
     x86_cpu_realizefn(uc, cs);

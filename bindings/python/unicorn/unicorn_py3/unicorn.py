@@ -1396,6 +1396,27 @@ class Uc(RegStateManager):
             (ctypes.c_int, model)
         )
 
+    def ctl_set_cpu_identity(self, key: int, value: int) -> None:
+        """Set one of the processor's identity registers, in place of the cpu
+        model's (`UC_CTL_CPU_IDENTITY`): once one is set, every identity
+        register not set is zero.
+
+        Args:
+            key: x86: `leaf << 32 | subleaf << 8 | register`, the register 0 to 3
+                 for EAX to EDX; arm64: the system register's encoding,
+                 `op0 << 14 | op1 << 11 | CRn << 7 | CRm << 3 | op2`
+            value: what the register holds
+
+        Raises: `UcError` where Unicorn has already completed its initialization
+          or the architecture has no identity to set; initialization fails with
+          `UC_ERR_ARG` on a key the architecture does not know.
+        """
+
+        self.__ctl_w(uc.UC_CTL_CPU_IDENTITY,
+            (ctypes.c_uint64, key),
+            (ctypes.c_uint64, value)
+        )
+
     def ctl_remove_cache(self, lbound: int, ubound: int) -> None:
         """Invalidate translation cache for a specified region.
 

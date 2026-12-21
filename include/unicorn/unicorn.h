@@ -660,6 +660,21 @@ typedef enum uc_control_type {
     // compiled out (where preallocation cannot be disabled).
     // Write: @args = (int)
     UC_CTL_UC_PREALLOC,
+    // Set one of the identity registers of the processor, which replaces the
+    // cpu model's: what the processor says it has, and so what the
+    // translator accepts. Once one is set, every identity register the
+    // architecture knows of and the caller does not set is zero. Like
+    // UC_CTL_CPU_MODEL, it can only be set before any Unicorn API is called
+    // except for uc_open and UC_CTL_CPU_MODEL; initialization fails with
+    // UC_ERR_ARG on a key the architecture does not know.
+    //   x86:   @key = leaf << 32 | subleaf << 8 | register, register 0 to 3
+    //          for EAX, EBX, ECX, EDX: a word of features CPUID answers.
+    //          Features the translator does not implement are left out.
+    //   arm64: @key = op0 << 14 | op1 << 11 | CRn << 7 | CRm << 3 | op2, the
+    //          system register's encoding: MIDR_EL1, CTR_EL0 and the
+    //          ID_AA64* registers.
+    // Write: @args = (uint64_t key, uint64_t value)
+    UC_CTL_CPU_IDENTITY,
 } uc_control_type;
 
 /*
@@ -727,6 +742,9 @@ See sample_ctl.c for a detailed example.
     uc_ctl(uc, UC_CTL_WRITE(UC_CTL_UC_EXITS, 2), (buffer), (len))
 #define uc_ctl_get_cpu_model(uc, model)                                        \
     uc_ctl(uc, UC_CTL_READ(UC_CTL_CPU_MODEL, 1), (model))
+#define uc_ctl_set_cpu_identity(uc, key, value)                                \
+    uc_ctl(uc, UC_CTL_WRITE(UC_CTL_CPU_IDENTITY, 2), (uint64_t)(key),         \
+           (uint64_t)(value))
 #define uc_ctl_set_cpu_model(uc, model)                                        \
     uc_ctl(uc, UC_CTL_WRITE(UC_CTL_CPU_MODEL, 1), (model))
 #define uc_ctl_remove_cache(uc, address, end)                                  \

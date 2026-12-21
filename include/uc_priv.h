@@ -274,6 +274,12 @@ static inline bool _hook_exists_bounded(struct list_item *cur, uint64_t addr)
 typedef struct TargetPageBits TargetPageBits;
 typedef struct TCGContext TCGContext;
 
+// One identity register the caller set (UC_CTL_CPU_IDENTITY).
+typedef struct uc_cpu_identity {
+    uint64_t key;
+    uint64_t value;
+} uc_cpu_identity;
+
 struct uc_struct {
     uc_arch arch;
     uc_mode mode;
@@ -343,6 +349,11 @@ struct uc_struct {
     TargetPageBits *init_target_page;
     int target_bits; // User defined page bits by uc_ctl
     int cpu_model;
+    // The identity registers the caller set (UC_CTL_CPU_IDENTITY), each a
+    // uc_cpu_identity, applied as the cpu is made (NULL where none is set);
+    // whether one named a register the architecture does not know.
+    GArray *cpu_identity;
+    bool cpu_identity_refused;
     BounceBuffer bounce;                // qemu/cpu-exec.c
     volatile sig_atomic_t exit_request; // qemu/cpu-exec.c
     /* qemu/accel/tcg/cpu-exec-common.c */
