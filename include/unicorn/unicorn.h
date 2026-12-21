@@ -675,8 +675,8 @@ typedef enum uc_control_type {
     //          EAX), the vendor (leaf 0's EBX, EDX, ECX), the family, model
     //          and stepping (leaf 1's EAX), the brand (0x80000002 to 4).
     //   arm64: @key = op0 << 14 | op1 << 11 | CRn << 7 | CRm << 3 | op2, the
-    //          system register's encoding: MIDR_EL1, CTR_EL0 and the
-    //          ID_AA64* registers.
+    //          system register's encoding: MIDR_EL1, CTR_EL0, DCZID_EL0 (its
+    //          block size) and the ID_AA64* registers.
     // Write: @args = (uint64_t key, uint64_t value)
     UC_CTL_CPU_IDENTITY,
 } uc_control_type;

@@ -366,9 +366,11 @@ static const ARMCPUInfo aarch64_cpus[] = {
 
 /*
  * Unicorn: the identity the caller set (UC_CTL_CPU_IDENTITY) in place of the
- * model's: MIDR_EL1, CTR_EL0 and every ID_AA64* register this cpu has zero,
- * then each the caller set, by its system register's encoding. False where a
- * key names none of them, or a value is wider than its register.
+ * model's: MIDR_EL1, CTR_EL0, DCZID_EL0's block size and every ID_AA64*
+ * register this cpu has zero, then each the caller set, by its system
+ * register's encoding. False where a key names none of them, or a value is
+ * wider than its register (DCZID_EL0: its BS field alone, DZP being the
+ * processor's state).
  */
 #define UC_SYSREG(op0, op1, crn, crm, op2) \
     ((op0) << 14 | (op1) << 11 | (crn) << 7 | (crm) << 3 | (op2))
@@ -395,6 +397,7 @@ static bool aarch64_cpu_identity_set(struct uc_struct *uc, ARMCPU *cpu)
     for (r = 0; r < ARRAY_SIZE(narrow); r++) {
         *narrow[r] = 0;
     }
+    cpu->dcz_blocksize = 0;
     for (r = 0; r < ARRAY_SIZE(wide); r++) {
         *wide[r] = 0;
     }
@@ -402,6 +405,13 @@ static bool aarch64_cpu_identity_set(struct uc_struct *uc, ARMCPU *cpu)
         uc_cpu_identity *set = &g_array_index(uc->cpu_identity, uc_cpu_identity, i);
         bool found = false;
 
+        if (set->key == UC_SYSREG(3, 3, 0, 0, 7)) {
+            if (set->value > 0xf) {
+                return false;
+            }
+            cpu->dcz_blocksize = set->value;
+            continue;
+        }
         for (r = 0; r < ARRAY_SIZE(narrow); r++) {
             if (narrow_keys[r] == set->key) {
                 if (set->value > UINT32_MAX) {
