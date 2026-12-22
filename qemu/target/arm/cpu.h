@@ -1275,6 +1275,7 @@ FIELD(SMCR, FA64, 31, 1)
 #define PSTATE_SS (1U << 21)
 #define PSTATE_PAN (1U << 22)
 #define PSTATE_UAO (1U << 23)
+#define PSTATE_DIT (1U << 24)
 #define PSTATE_TCO (1U << 25)
 #define PSTATE_V (1U << 28)
 #define PSTATE_C (1U << 29)
@@ -1895,6 +1896,7 @@ FIELD(ID_AA64PFR0, RAS, 28, 4)
 #define R_ID_AA64PFR0_CSV3_MASK     MAKE_64BIT_MASK(R_ID_AA64PFR0_CSV3_SHIFT, R_ID_AA64PFR0_CSV3_LENGTH)
 #else
 FIELD(ID_AA64PFR0, SVE, 32, 4)
+FIELD(ID_AA64PFR0, DIT, 48, 4)
 FIELD(ID_AA64PFR0, CSV2, 56, 4)
 FIELD(ID_AA64PFR0, CSV3, 60, 4)
 #endif
@@ -4039,6 +4041,11 @@ static inline bool isar_feature_aa64_ats1e1(const ARMISARegisters *id)
 static inline bool isar_feature_aa64_uao(const ARMISARegisters *id)
 {
     return FIELD_EX64(id->id_aa64mmfr2, ID_AA64MMFR2, UAO) != 0;
+}
+
+static inline bool isar_feature_aa64_dit(const ARMISARegisters *id)
+{
+    return FIELD_EX64(id->id_aa64pfr0, ID_AA64PFR0, DIT) != 0;
 }
 
 static inline bool isar_feature_aa64_bti(const ARMISARegisters *id)
