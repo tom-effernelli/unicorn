@@ -4014,11 +4014,47 @@ static void test_x86_lock_btc_reg(void)
     OK(uc_close(uc));
 }
 
+static void test_x86_vex_hook_code_size_cb(uc_engine *uc, uint64_t address,
+                                           uint32_t size, void *user_data)
+{
+    uint32_t *sizes = (uint32_t *)user_data;
+    sizes[address - code_start] = size;
+}
+
+// A VEX-encoded instruction is given its code hook with its own size, as any
+// other: the table-based decoder's path once left the placeholder there.
+static void test_x86_vex_hook_code_size(void)
+{
+    uc_engine *uc;
+    uc_hook hook;
+    char code[] = "\xc5\xf9\xef\xc0"         // VPXOR xmm0, xmm0, xmm0
+                  "\xc4\xe2\x7d\x58\xc8"     // VPBROADCASTD ymm1, xmm0
+                  "\x66\x0f\xef\xc0";        // PXOR xmm0, xmm0
+    uint32_t sizes[sizeof(code)] = {0};
+
+    OK(uc_open(UC_ARCH_X86, UC_MODE_64, &uc));
+    OK(uc_ctl_set_cpu_model(uc, UC_CPU_X86_HASWELL));
+    OK(uc_mem_map(uc, code_start, code_len, UC_PROT_ALL));
+    OK(uc_mem_write(uc, code_start, code, sizeof(code) - 1));
+    OK(uc_hook_add(uc, &hook, UC_HOOK_CODE, test_x86_vex_hook_code_size_cb,
+                   sizes, 1, 0));
+
+    OK(uc_emu_start(uc, code_start, code_start + sizeof(code) - 1, 0, 0));
+
+    TEST_CHECK(sizes[0] == 4);
+    TEST_CHECK(sizes[4] == 5);
+    TEST_CHECK(sizes[9] == 4);
+
+    OK(uc_hook_del(uc, hook));
+    OK(uc_close(uc));
+}
+
 TEST_LIST = {
     {"test_x86_in", test_x86_in},
     {"test_x86_out", test_x86_out},
     {"test_x86_mem_hook_all", test_x86_mem_hook_all},
     {"test_x86_inc_dec_pxor", test_x86_inc_dec_pxor},
+    {"test_x86_vex_hook_code_size", test_x86_vex_hook_code_size},
     {"test_x86_avx_vpxor_ymm", test_x86_avx_vpxor_ymm},
     {"test_x86_avx_vex128_zero_upper", test_x86_avx_vex128_zero_upper},
     {"test_x86_avx_scalar_zero_upper", test_x86_avx_scalar_zero_upper},

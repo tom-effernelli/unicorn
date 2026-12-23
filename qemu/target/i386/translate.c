@@ -3391,7 +3391,8 @@ static bool disas_insn(DisasContext *s, CPUState *cpu)
                 break;
             }
             disas_insn_new(s, cpu, b);
-            return s->pc;
+            /* Unicorn: the instruction's size given its code hook, as any other's. */
+            goto insn_done;
         }
         break;
     }
@@ -7090,6 +7091,7 @@ static bool disas_insn(DisasContext *s, CPUState *cpu)
     default:
         goto unknown_op;
     }
+ insn_done:
     if (insn_hook) {
         if (prev_op) {
             tcg_op = QTAILQ_NEXT(prev_op, link);
