@@ -70,6 +70,13 @@ MemoryRegion *memory_map_ptr(struct uc_struct *uc, hwaddr begin, size_t size, ui
 
     memory_region_init_ram_ptr(uc, ram, size, ptr);
     ram->perms = perms;
+    /* Read-only as memory_map's is where its permissions forbid writing
+       (memory_region_init_ram): without it, a write the fast path of the TLB takes is never
+       checked against them, and a region of the host's memory split by uc_mem_protect
+       (split_region maps its parts again through here) leaves its read-only parts writable. */
+    if (!(perms & UC_PROT_WRITE)) {
+        ram->readonly = true;
+    }
     if (ram->addr == -1 || !ram->ram_block) {
         // out of memory
         g_free(ram);
